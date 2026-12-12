@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="pt"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<title>Live Photo</title>
+<style>
+html,body{margin:0;height:100%;background:#000;color:#fff;font-family:system-ui,sans-serif;overflow:hidden}
+video,canvas{position:fixed;inset:0;width:100%;height:100%;object-fit:cover}
+#bar{position:fixed;left:0;right:0;bottom:0;padding:24px 0 calc(24px + env(safe-area-inset-bottom));display:flex;justify-content:center}
+#shot{width:76px;height:76px;border-radius:50%;border:5px solid #fff;background:#e33;box-shadow:0 0 0 4px rgba(0,0,0,.4)}
+#shot:active{transform:scale(.92)}
+#shot.rec{border-radius:22px;transform:scale(.72)}
+#review{position:fixed;left:0;right:0;bottom:0;padding:24px 0 calc(24px + env(safe-area-inset-bottom));display:flex;gap:16px;justify-content:center}
+#review button{padding:14px 26px;border-radius:28px;border:0;font-size:16px;font-weight:600}
+#save{background:#fff;color:#000}#close{background:rgba(255,255,255,.2);color:#fff}
+#msg{position:fixed;top:calc(16px + env(safe-area-inset-top));left:0;right:0;text-align:center;font-size:14px;text-shadow:0 1px 3px #000}
+[hidden]{display:none!important}
+</style></head><body>
+<video id="cam" playsinline muted autoplay></video>
+<canvas id="out" hidden></canvas>
+<div id="msg">A iniciar câmara…</div>
+<div id="bar"><button id="shot" aria-label="Live Photo"></button></div>
+<div id="review" hidden><button id="close">Fechar</button><button id="save">Guardar</button></div>
+<script>
+const $=id=>document.getElementById(id), sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const FPS=15, PRE=23, MAXPOST=120, MAXSIDE=854;
+const cam=$('cam'), out=$('out'), ctx=out.getContext('2d');
+let state='idle', ring=[], post=[], frames=[], still=null, loop=null;
+
+async function init(){
+  try{
+    const s=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment',width:{ideal:1280},height:{ideal:720}},audio:false});
+    cam.srcObject=s; await cam.play();
+    $('msg').textContent='';
+    setInterval(grab,1000/FPS);
+  }catch(e){ $('msg').textContent='Sem acesso à câmara: '+e.message; }
+}
+async function grab(){
+  if(!cam.videoWidth||state==='review') return;
+  const k=Math.min(1,MAXSIDE/Math.max(cam.videoWidth,cam.videoHeight));
+  const b=await createImageBitmap(cam,{resizeWidth:Math.round(cam.videoWidth*k),resizeHeight:Math.round(cam.videoHeight*k)});
+  if(state==='rec'){
+    post.push(b);
+    $('msg').textContent='● '+(post.length/FPS).toFixed(1)+' s · toca para parar';
+    if(post.length>=MAXPOST) stopRec();
+  } else if(state==='idle'){
+    ring.push(b); if(ring.length>PRE) ring.shift().close();
+  } else b.close();
+}
+let stillP=null;
+$('shot').onclick=()=>{
+  if(state==='idle'){
+    const c=document.createElement('canvas'); c.width=cam.videoWidth; c.height=cam.videoHeight;
+    c.getContext('2d').drawImage(cam,0,0);
+    stillP=new Promise(r=>c.toBlob(r,'image/jpeg',.95));
+    post=[]; state='rec'; $('shot').classList.add('rec');
+    $('msg
